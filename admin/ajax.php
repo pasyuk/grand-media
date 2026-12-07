@@ -2491,7 +2491,7 @@ function gmedia_module_interaction() {
 	if ( ! $item ) {
 		wp_send_json_error( array( 'code' => 'not_found' ), 404 );
 	}
-	if ( 'publish' !== $item->status && ( ! current_user_can( 'gmedia_library' ) || ( get_current_user_id() !== (int) $item->author && ! current_user_can( 'gmedia_show_others_media' ) ) ) ) {
+	if ( 'publish' !== $item->status && ! ( 'private' === $item->status && 0 < get_current_user_id() ) && ( ! current_user_can( 'gmedia_library' ) || ( get_current_user_id() !== (int) $item->author && ! current_user_can( 'gmedia_show_others_media' ) ) ) ) {
 		wp_send_json_error( array( 'code' => 'forbidden' ), 403 );
 	}
 	if ( $gmID ) {

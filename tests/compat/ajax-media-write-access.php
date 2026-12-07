@@ -17,6 +17,10 @@ function do_action() {}
 function absint( $value ) { return abs( (int) $value ); }
 function current_user_can( $cap ) { return ! empty( $GLOBALS['ajax_caps'][ $cap ] ); }
 function get_current_user_id() { return $GLOBALS['ajax_user']; }
+function get_option( $name ) { return 'blog_charset' === $name ? 'UTF-8' : false; }
+function get_transient() { return false; }
+function set_transient() {}
+define( 'HOUR_IN_SECONDS', 3600 );
 function check_ajax_referer( $action, $arg = false, $die = true ) {
 	$valid = 'valid' === ( $_REQUEST[ $arg ?: '_ajax_nonce' ] ?? '' );
 	if ( ! $valid && $die ) { throw new GmediaAjaxResponse( 403 ); }
@@ -24,6 +28,7 @@ function check_ajax_referer( $action, $arg = false, $die = true ) {
 }
 function wp_send_json_error( $data = null, $status = null ) { throw new GmediaAjaxResponse( $status ?: 400 ); }
 function wp_send_json_success() { throw new GmediaAjaxResponse( 200 ); }
+function wp_json_encode( $value ) { return json_encode( $value ); }
 function sanitize_text_field( $value ) { return $value; }
 function wp_unslash( $value ) { return $value; }
 function get_home_url() { return 'https://example.test'; }
@@ -32,11 +37,17 @@ function wp_parse_args( $args, $defaults ) { return array_merge( $defaults, (arr
 
 $gmCore = new class {
 	public function _post( $key, $default = null ) { return $_POST[ $key ] ?? $default; }
+	public function gm_hitcounter( $id, $meta ) {
+		$key = empty( $_POST['vote'] ) ? 'views' : 'likes';
+		$meta[ $key ]++;
+		$GLOBALS['gmDB']->update_metadata( 'gmedia', $id, $key, $meta[ $key ] );
+		return $meta;
+	}
 };
 $gmDB = new class {
 	public $saved = array();
 	public function get_gmedia( $id ) {
-		return in_array( (int) $id, array( 1, 2, 3, 4 ), true ) ? (object) array( 'ID' => $id, 'author' => 1 === (int) $id ? 5 : 6, 'status' => $id > 2 ? 'publish' : 'private', 'mime_type' => 4 === (int) $id ? 'image/jpeg' : 'audio/mpeg' ) : null;
+		return in_array( (int) $id, array( 1, 2, 3, 4, 5 ), true ) ? (object) array( 'ID' => $id, 'author' => in_array( (int) $id, array( 1, 5 ), true ) ? 5 : 6, 'status' => 5 === (int) $id ? 'draft' : ( $id > 2 ? 'publish' : 'private' ), 'mime_type' => 4 === (int) $id ? 'image/jpeg' : 'audio/mpeg' ) : null;
 	}
 	public function update_metadata( $type, $id, $key, $value ) { $this->saved[ $id ][ $key ] = $value; }
 	public function add_metadata( $type, $id, $key, $value, $unique = false ) {
@@ -48,6 +59,21 @@ $gmDB = new class {
 };
 require ABSPATH . 'admin/ajax.php';
 $_SERVER = array( 'HTTP_REFERER' => 'https://example.test/gallery', 'SERVER_PROTOCOL' => 'HTTP/1.1', 'HTTP_HOST' => 'example.test', 'REQUEST_METHOD' => 'POST' );
+if ( isset( $argv[1] ) && 'interaction' === $argv[1] ) {
+	$case = json_decode( base64_decode( $argv[2] ), true );
+	$GLOBALS['ajax_user'] = $case['user'];
+	$GLOBALS['ajax_caps'] = $case['caps'];
+	$_REQUEST = isset( $case['nonce'] ) ? array( 'nonce' => $case['nonce'] ) : array();
+	$_POST = 'rating' === $case['action'] ? array( 'rate' => array( 'gmid' => $case['id'], 'rate' => 4, 'uip' => 'synthetic' ) ) : array( 'hit' => $case['id'], 'vote' => 'like' === $case['action'] ? 1 : 0 );
+	$status = 200;
+	$completed = true;
+	register_shutdown_function( static function () use ( &$status, &$gmDB ) {
+		echo "\nINTERACTION_RESULT " . json_encode( array( 'status' => $status, 'saved' => $gmDB->saved ) ) . "\n";
+	} );
+	try { gmedia_module_interaction(); }
+	catch ( GmediaAjaxResponse $response ) { $status = $response->status; }
+	exit;
+}
 $peaks = json_encode( array_fill( 0, 3600, 0 ) );
 $cases = array(
 	array( 0, array(), 1, $peaks, 403 ),
@@ -111,6 +137,41 @@ foreach ( array( array(), array( 'nonce' => 'invalid' ), array( 'nonce' => 'vali
 	try { gmedia_module_interaction(); throw new RuntimeException( 'Private interaction was accepted.' ); }
 	catch ( GmediaAjaxResponse $response ) {
 		if ( 403 !== $response->status ) { throw new RuntimeException( 'Expected a forbidden interaction response.' ); }
+	}
+}
+$interaction_cases = array(
+	array( 0, array(), 3, 200 ),
+	array( 5, array(), 3, 200 ),
+	array( 0, array(), 2, 403 ),
+	array( 5, array(), 2, 200 ),
+	array( 0, array(), 5, 403 ),
+	array( 5, array(), 5, 403 ),
+	array( 5, array( 'gmedia_library' => true ), 5, 200 ),
+	array( 6, array( 'gmedia_library' => true, 'gmedia_show_others_media' => true ), 5, 200 ),
+	array( 6, array( 'gmedia_library' => true ), 5, 403 ),
+	array( 5, array(), 99, 404 ),
+);
+foreach ( array( 'view', 'like', 'rating' ) as $action ) {
+	foreach ( $interaction_cases as $case ) {
+		list( $user, $caps, $id, $expected ) = $case;
+		$requests = array( array( 'nonce' => 'valid', 'expected' => $expected ), array( 'nonce' => 'invalid', 'expected' => 403 ), array( 'expected' => 403 ) );
+		foreach ( $requests as $request ) {
+			$data = array_merge( compact( 'user', 'caps', 'id', 'action' ), $request );
+			$process = proc_open( array( PHP_BINARY, __FILE__, 'interaction', base64_encode( json_encode( $data ) ) ), array( 1 => array( 'pipe', 'w' ), 2 => array( 'pipe', 'w' ) ), $pipes );
+			$output = stream_get_contents( $pipes[1] );
+			$error = stream_get_contents( $pipes[2] );
+			fclose( $pipes[1] );
+			fclose( $pipes[2] );
+			$exit = proc_close( $process );
+			if ( 0 !== $exit || ! preg_match( '/INTERACTION_RESULT (.+)/', $output, $matches ) ) {
+				throw new RuntimeException( 'Interaction subprocess failed: ' . $error );
+			}
+			$result = json_decode( $matches[1], true );
+			$key = 'rating' === $action ? '_rating' : ( 'like' === $action ? 'likes' : 'views' );
+			if ( $request['expected'] !== $result['status'] || ( 200 === $request['expected'] ) !== isset( $result['saved'][ $id ][ $key ] ) ) {
+				throw new RuntimeException( 'Interaction visibility/persistence failed: ' . json_encode( $data ) );
+			}
+		}
 	}
 }
 $completed = true;
