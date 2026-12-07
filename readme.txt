@@ -5,7 +5,7 @@ Tags: best gallery plugin, gallery, image gallery, photo gallery, wordpress gall
 Requires at least: 5.4.0
 Tested up to: 7.2
 Requires PHP: 5.6
-Stable tag: 1.25.3
+Stable tag: 1.25.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -138,6 +138,12 @@ Use [Gmedia Support Forum](https://codeasily.com/community/forum/gmedia-gallery-
 
 = Modules Updated =
 * Go to Gmedia Modules page and update installed premium modules to latest versions
+
+= v1.25.4 =
+* Preserve EXIF GPS precision, including fractional seconds.
+* Restore the Gmedia Library button in custom Image block placeholders.
+* Improve frontend media request validation.
+* Update WordPress compatibility metadata; tested with WordPress 7.2 RC5.
 
 = v1.25.3 =
 * Fix a fatal error when switching between Gmedia Gallery and Gmedia Premium, allowing automatic deactivation of the other edition.
