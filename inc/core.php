@@ -1977,14 +1977,14 @@ class GmediaCore {
 		$lat = $this->getGPS( $gps['GPSLatitude'], $gps['GPSLatitudeRef'] );
 		$lng = $this->getGPS( $gps['GPSLongitude'], $gps['GPSLongitudeRef'] );
 
-		return array( 'lat' => round( $lat, 4 ), 'lng' => round( $lng, 4 ) );
+		return array( 'lat' => $lat, 'lng' => $lng );
 	}
 
 	/**
 	 * @param array $coordinate
 	 * @param string $hemisphere
 	 *
-	 * @return int
+	 * @return float
 	 */
 	public function getGPS( $coordinate, $hemisphere ) {
 		for ( $i = 0; $i < 3; $i ++ ) {
@@ -2000,7 +2000,7 @@ class GmediaCore {
 		list( $degrees, $minutes, $seconds ) = $coordinate;
 		$sign = ( 'W' === $hemisphere || 'S' === $hemisphere ) ? - 1 : 1;
 
-		return $sign * ( (int) $degrees + (int) $minutes / 60 + (int) $seconds / 3600 );
+		return $sign * ( (float) $degrees + (float) $minutes / 60 + (float) $seconds / 3600 );
 	}
 
 	/**

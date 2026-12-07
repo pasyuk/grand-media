@@ -2417,16 +2417,32 @@ function gmedia_save_waveform() {
 
 	check_ajax_referer( 'GmediaGallery' );
 
-	$id    = $gmCore->_post( 'id' );
+	$id       = absint( $gmCore->_post( 'id' ) );
+	$item     = $id ? $gmDB->get_gmedia( $id ) : null;
+	$can_edit = $item && current_user_can( 'gmedia_edit_media' ) && ( get_current_user_id() === (int) $item->author || current_user_can( 'gmedia_edit_others_media' ) );
+	if ( ! $item || ( ! $can_edit && ( 'publish' !== $item->status || 0 !== strpos( $item->mime_type, 'audio/' ) ) ) ) {
+		wp_send_json_error( array( 'code' => 'forbidden' ), 403 );
+	}
+
 	$peaks = $gmCore->_post( 'peaks' );
 	if ( $id && $peaks ) {
-		$peaks_arr = json_decode( $peaks );
-		$peaks_arr = array_filter( $peaks_arr, 'is_numeric' );
-		if ( 3600 !== count( $peaks_arr ) ) {
+		$peaks_arr = is_string( $peaks ) ? json_decode( $peaks ) : null;
+		if ( ! is_array( $peaks_arr ) ) {
+			wp_send_json_error( array( 'code' => 'invalid_peaks' ), 400 );
+		}
+		if ( 3600 !== count( $peaks_arr ) || 3600 !== count( array_filter( $peaks_arr, 'is_numeric' ) ) ) {
 			wp_send_json_error( array( 'peaks_cnt' => count( $peaks_arr ) ) );
 		}
 
-		$gmDB->update_metadata( 'gmedia', $id, '_peaks', $peaks );
+		if ( $can_edit ) {
+			$gmDB->update_metadata( 'gmedia', $id, '_peaks', $peaks );
+		} else {
+			$gmDB->add_metadata( 'gmedia', $id, '_peaks', $peaks, true );
+			$peaks = $gmDB->get_metadata( 'gmedia', $id, '_peaks', true );
+			if ( ! $peaks ) {
+				wp_send_json_error();
+			}
+		}
 		do_action( 'clean_gmedia_cache', $id );
 		wp_send_json_success( array( 'peaks' => $peaks ) );
 	} else {
@@ -2439,16 +2455,16 @@ add_action( 'wp_ajax_nopriv_gmedia_module_interaction', 'gmedia_module_interacti
 function gmedia_module_interaction() {
 	global $gmDB, $gmCore;
 
-//	$nonce_valid = false;
-//	if ( isset( $_REQUEST['_ajax_nonce'] ) ) {
-//		$nonce_valid = (bool) check_ajax_referer( 'GmediaGallery', '_ajax_nonce', false );
-//	}
-//	if ( ! $nonce_valid && isset( $_REQUEST['nonce'] ) ) {
-//		$nonce_valid = (bool) check_ajax_referer( 'GmediaGallery', 'nonce', false );
-//	}
-//	if ( ! $nonce_valid ) {
-//		wp_send_json_error( array( 'code' => 'invalid_nonce' ), 403 );
-//	}
+	$nonce_valid = false;
+	if ( isset( $_REQUEST['_ajax_nonce'] ) ) {
+		$nonce_valid = (bool) check_ajax_referer( 'GmediaGallery', '_ajax_nonce', false );
+	}
+	if ( ! $nonce_valid && isset( $_REQUEST['nonce'] ) ) {
+		$nonce_valid = (bool) check_ajax_referer( 'GmediaGallery', 'nonce', false );
+	}
+	if ( ! $nonce_valid ) {
+		wp_send_json_error( array( 'code' => 'invalid_nonce' ), 403 );
+	}
 
 	$referer   = isset( $_SERVER['HTTP_REFERER'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_REFERER'] ) ) : '';
 	$protocol  = isset( $_SERVER['SERVER_PROTOCOL'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_PROTOCOL'] ) ) : '';
@@ -2468,11 +2484,17 @@ function gmedia_module_interaction() {
 		die();
 	}
 
-	$gmID = intval( $gmCore->_post( 'hit' ) );
+	$gmID      = intval( $gmCore->_post( 'hit' ) );
+	$gmRate    = $gmCore->_post( 'rate' );
+	$target_id = $gmID ? $gmID : ( is_array( $gmRate ) && isset( $gmRate['gmid'] ) ? absint( $gmRate['gmid'] ) : 0 );
+	$item      = $target_id ? $gmDB->get_gmedia( $target_id ) : null;
+	if ( ! $item ) {
+		wp_send_json_error( array( 'code' => 'not_found' ), 404 );
+	}
+	if ( 'publish' !== $item->status && ( ! current_user_can( 'gmedia_library' ) || ( get_current_user_id() !== (int) $item->author && ! current_user_can( 'gmedia_show_others_media' ) ) ) ) {
+		wp_send_json_error( array( 'code' => 'forbidden' ), 403 );
+	}
 	if ( $gmID ) {
-		if ( null === $gmDB->get_gmedia( $gmID ) ) {
-			die( '0' );
-		}
 		$meta['views'] = $gmDB->get_metadata( 'gmedia', $gmID, 'views', true );
 		$meta['likes'] = $gmDB->get_metadata( 'gmedia', $gmID, 'likes', true );
 
@@ -2484,13 +2506,9 @@ function gmedia_module_interaction() {
 		die();
 	}
 
-	$gmRate = $gmCore->_post( 'rate' );
 	if ( $gmRate ) {
 		$gmRate = wp_parse_args( (array) $gmRate, array( 'uip' => '', 'gmid' => 0, 'rate' => 0 ) );
 		extract( $gmRate, EXTR_OVERWRITE );
-		if ( ! intval( $gmid ) || ( null === $gmDB->get_gmedia( $gmid ) ) ) {
-			die( '0' );
-		}
 		$rating   = $gmDB->get_metadata( 'gmedia', $gmid, '_rating', true );
 		$rating   = wp_parse_args( (array) $rating, array( 'votes' => 0, 'value' => 0 ) );
 		$old_rate = 0;

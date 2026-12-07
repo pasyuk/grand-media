@@ -28,6 +28,22 @@ for (const name of ['editor.MediaReplaceFlow', 'editor.MediaPlaceholder']) {
   const tree = Wrapped(props);
   assert.equal(tree.type, 'Fragment');
 }
+// core/image's custom placeholder renders content and ignores added children.
+const Placeholder = filters['editor.MediaPlaceholder']('Original');
+const custom = Placeholder({onSelect() {}, placeholder: content => el('custom', null, content)}).props.children[0].props;
+function hasLabel(node, label) {
+  if (node === label) { return true; }
+  if (Array.isArray(node)) { return node.some(child => hasLabel(child, label)); }
+  return !!node && typeof node === 'object' && hasLabel(node.props?.children, label);
+}
+assert(hasLabel(custom.placeholder('core upload controls'), 'Gmedia Library'), 'Custom Image placeholder must expose the Gmedia picker');
+assert(hasLabel(custom.placeholder('core upload controls'), 'core upload controls'), 'Keep the core upload controls');
+const standard = Placeholder({onSelect() {}, children: 'existing controls'}).props.children[0].props;
+assert(hasLabel(standard.children, 'Gmedia Library'));
+assert(hasLabel(standard.children, 'existing controls'));
+assert.equal(Placeholder({onSelect() {}, multiple: true}).type, 'Original');
+assert.equal(Placeholder({onSelect() {}, disableMediaButtons: true}).type, 'Original');
+
 const Wrapped = filters['editor.MediaReplaceFlow']('Original');
 let tree = Wrapped({allowedTypes:['image'], onSelect: media => { received = media; }, children: () => 'existing'});
 let closed = false;

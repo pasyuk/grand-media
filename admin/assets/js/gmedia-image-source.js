@@ -53,8 +53,15 @@
           typeof props.children === 'function' ? props.children(context) : props.children,
           button(context.onClose));
       } : el(wp.element.Fragment, null, props.children, button());
+      var sourceProps = {children: children};
+      if (!menu && typeof props.placeholder === 'function') {
+        sourceProps.children = props.children;
+        sourceProps.placeholder = function(content) {
+          return props.placeholder(el(wp.element.Fragment, null, content, button()));
+        };
+      }
       return el(wp.element.Fragment, null,
-        el(Original, Object.assign({}, props, {children: children})),
+        el(Original, Object.assign({}, props, sourceProps)),
         isOpen && el(wp.components.Modal, {
           title: __('Gmedia Library', 'grand-media'),
           onRequestClose: function() { setOpen(false); },

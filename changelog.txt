@@ -1,3 +1,9 @@
+= Unreleased =
+* Preserve EXIF GPS precision, including fractional seconds.
+* Restore the Gmedia Library button in custom Image block placeholders.
+* Strengthen media AJAX permissions and request validation.
+* Keep Tested up to in readme.txt and verify compatibility with WordPress 7.2 RC5.
+
 = v1.25.3 =
 * Fix a fatal error when switching between Gmedia Gallery and Gmedia Premium, allowing automatic deactivation of the other edition.
 
