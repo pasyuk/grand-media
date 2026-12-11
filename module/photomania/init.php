@@ -15,15 +15,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  **/
 
 global $wp;
-$gmedia_url_query = isset( $_SERVER['QUERY_STRING'] ) ? wp_unslash( $_SERVER['QUERY_STRING'] ) : '';
-$settings      = array_merge( $settings, array(
+$gmedia_page_url = is_singular() ? get_permalink( get_queried_object_id() ) : false;
+$settings        = array_merge( $settings, array(
 	'ID'        => $id,
-	'url'       => remove_query_arg( 'gm' . $id . '_slide', add_query_arg( $gmedia_url_query, '', home_url( $wp->request ) ) ),
+	'url'       => $gmedia_page_url ?: home_url( $wp->request ),
 	'moduleUrl' => $module['url'],
 ) );
 $iSlide        = $settings['initial_slide'] = (int) $gmCore->_get( 'gm' . $id . '_slide', 0 );
 $base_url_host = wp_parse_url( $gmCore->upload['url'], PHP_URL_HOST );
-$term_url      = remove_query_arg( 'gm' . $id, $settings['url'] );
 
 $allsettings = array_merge( $module['options'], $settings );
 $gmedias     = $gmDB->get_gmedias( $query );
@@ -365,15 +364,17 @@ if ( ! $is_bot ) {
 
 	</div>
 
-<?php if ( $shortcode_raw ) {
+<?php
+$gmedia_json_flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+if ( $shortcode_raw ) {
 	echo '<pre style="display:none">';
 }
 ?>
 	<script type="text/javascript">
 			document.addEventListener( 'DOMContentLoaded', function() {
 				jQuery( function( $ ) {
-					var settings = <?php echo json_encode( $settings ); ?>;
-					var content = <?php echo json_encode( $content ); ?>;
+					var settings = <?php echo wp_json_encode( $settings, $gmedia_json_flags ); ?>;
+					var content = <?php echo wp_json_encode( $content, $gmedia_json_flags ); ?>;
 					var container = $( '#GmediaGallery_<?php echo absint( $id ); ?>' );
 					container.photomania( settings, content );
 					window.GmediaGallery_<?php echo esc_attr( $id ); ?> = container.data( 'photomania' );

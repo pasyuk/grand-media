@@ -28,6 +28,10 @@ function home_url( $path ) {
 	return 'https://example.test/' . $path;
 }
 
+function is_singular() {
+	return false;
+}
+
 class Gmedia_Frontend_Query_Ready extends RuntimeException {}
 
 $gmDB = new class {
@@ -64,10 +68,11 @@ foreach ( array( 'cubik-lite', 'phantom', 'photomania' ) as $module_base ) {
 			include $root . "/module/{$module_base}/init.php";
 			$failures[] = "{$module_base}: did not reach the media query";
 		} catch ( Gmedia_Frontend_Query_Ready $ready ) {
-			// Keep the legacy URL-building contract, including percent-encoded values.
-			$expected = add_query_arg( null === $raw_query ? '' : $raw_query, '', home_url( $wp->request ) );
+			$base_url = home_url( $wp->request );
 			if ( 'photomania' === $module_base ) {
-				$expected = remove_query_arg( 'gm17_slide', $expected );
+				$expected = $base_url;
+			} else {
+				$expected = add_query_arg( null === $raw_query ? '' : $raw_query, '', $base_url );
 			}
 			if ( $expected !== $settings['url'] ) {
 				$failures[] = "{$module_base}: URL request data did not round-trip";
