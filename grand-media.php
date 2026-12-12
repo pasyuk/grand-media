@@ -3,11 +3,11 @@
  * Plugin Name: Gmedia Photo Gallery
  * Plugin URI: http://wordpress.org/extend/plugins/grand-media/
  * Description: Gmedia Gallery - powerful media library plugin for creating beautiful galleries and managing files.
- * Version: 1.25.4
+ * Version: 1.25.5
  * Author: Rattus
  * Author URI: https://codeasily.com/
  * Requires at least: 5.4.0
- * Stable tag: 1.25.4
+ * Stable tag: 1.25.5
  * License: GPLv2 or later
  * Text Domain: grand-media
  */
@@ -105,7 +105,7 @@ if ( ! class_exists( 'Gmedia' ) ) {
 	 */
 	class Gmedia {
 
-		public $version       = '1.25.4';
+		public $version       = '1.25.5';
 		public $dbversion     = '1.8.0';
 		public $minium_WP     = '5.3';
 		public $options       = '';
@@ -475,7 +475,7 @@ if ( ! class_exists( 'Gmedia' ) ) {
 			global $gmCore, $wp_scripts;
 
 			wp_register_style( 'gmedia-global-frontend', $gmCore->gmedia_url . '/assets/gmedia.global.front.css', array(), '1.15.0' );
-			wp_register_script( 'gmedia-global-frontend', $gmCore->gmedia_url . '/assets/gmedia.global.front.js', array( 'jquery' ), '1.13.0', true );
+			wp_register_script( 'gmedia-global-frontend', $gmCore->gmedia_url . '/assets/gmedia.global.front.js', array( 'jquery' ), '1.13.1', true );
 			wp_localize_script(
 				'gmedia-global-frontend',
 				'GmediaGallery',

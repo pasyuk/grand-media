@@ -85,6 +85,18 @@ function home_url( $path = '' ) {
 	return 'https://example.test/' . ltrim( $path, '/' );
 }
 
+function is_singular() {
+	return ! empty( $GLOBALS['gmedia_output_singular'] );
+}
+
+function get_queried_object_id() {
+	return 301;
+}
+
+function wp_json_encode( $value, $flags = 0 ) {
+	return json_encode( $value, $flags );
+}
+
 function add_query_arg( $args, $url = '' ) {
 	if ( ! is_array( $args ) ) {
 		return $url;
@@ -99,6 +111,10 @@ function remove_query_arg( $key, $url = '' ) {
 }
 
 function get_permalink( $post_id ) {
+	if ( 301 === $post_id ) {
+		return 'https://example.test/?page_id=301';
+	}
+
 	return 'https://example.test/post/' . (int) $post_id . '?left=1&right=2';
 }
 
@@ -191,10 +207,9 @@ final class Gmedia_Module_Output_Core {
 	}
 }
 
-function render_gmedia_module( $module_base, $is_bot = false, $shortcode_raw = false, $overrides = array() ) {
+function render_gmedia_module( $module_base, $is_bot = false, $shortcode_raw = false, $overrides = array(), $id = 17 ) {
 	global $gmDB, $gmCore, $gmGallery, $wp;
 
-	$id            = 17;
 	$query         = array( 'per_page' => 10 );
 	$settings      = $overrides;
 	$terms         = array();
@@ -288,7 +303,32 @@ foreach ( array( 'cubik-lite', 'phantom', 'photomania' ) as $module_base ) {
 	}
 }
 
-$photomania = render_gmedia_module( 'photomania' );
+$description_label = 'About <b>this photo</b> & credits';
+$photomania = render_gmedia_module( 'photomania', false, false, array( 'description_title' => $description_label ) );
+$shortcode_id = '7e085f1fd3988adf49a1050458442179';
+$direct_gallery = render_gmedia_module( 'photomania', false, false, array(), $shortcode_id );
+if ( ! str_contains( $direct_gallery, "$( '#GmediaGallery_{$shortcode_id}' )" ) ) {
+	$failures[] = 'photomania: the initializer must select the full shortcode ID';
+}
+if ( ! preg_match( '/var settings = (?P<json>\{[^\n]+\});/', $photomania, $matches ) ) {
+	$failures[] = 'photomania: serialized settings were not found';
+} else {
+	$decoded_settings = json_decode( $matches['json'], true );
+	if ( preg_match( '/[<>&]/', $matches['json'] ) || $description_label !== ( $decoded_settings['description_title'] ?? null ) ) {
+		$failures[] = 'photomania: inline settings must keep text encoded for the script context';
+	}
+	if ( 'https://example.test/gallery' !== ( $decoded_settings['url'] ?? null ) ) {
+		$failures[] = 'photomania: settings must use the canonical gallery path';
+	}
+}
+
+$GLOBALS['gmedia_output_singular'] = true;
+$singular = render_gmedia_module( 'photomania' );
+unset( $GLOBALS['gmedia_output_singular'] );
+if ( ! preg_match( '/var settings = (?P<json>\{[^\n]+\});/', $singular, $matches ) ||
+	'https://example.test/?page_id=301' !== ( json_decode( $matches['json'], true )['url'] ?? null ) ) {
+	$failures[] = 'photomania: settings must retain the canonical plain permalink';
+}
 if ( str_contains( $photomania, 'Share <script>alert("translation")</script>' ) ) {
 	$failures[] = 'photomania: translated text-node markup was not escaped';
 }
@@ -296,6 +336,9 @@ if ( ! preg_match( '/var content = (?P<json>\{.*?\});/s', $photomania, $matches 
 	$failures[] = 'photomania: serialized content was not found';
 } else {
 	$content = json_decode( $matches['json'], true );
+	if ( preg_match( '/[<>&]/', $matches['json'] ) ) {
+		$failures[] = 'photomania: inline content must encode HTML punctuation for the script context';
+	}
 	if ( JSON_ERROR_NONE !== json_last_error() ) {
 		$failures[] = 'photomania: serialized content was not valid JSON';
 	} elseif ( str_contains( $content['data'][0]['description'], '<script' ) || ! str_contains( $content['data'][0]['description'], '<em>description</em>' ) ) {
