@@ -141,6 +141,8 @@ Use [Gmedia Support Forum](https://codeasily.com/community/forum/gmedia-gallery-
 
 = v1.25.5 =
 * Improve PhotoMania gallery rendering and update the bundled module to 1.9.1.
+* Restore view counters, likes, and ratings in older gallery modules.
+* Fix PhotoMania initialization when a shortcode selects media directly without a saved gallery ID.
 
 = v1.25.4 =
 * Preserve EXIF GPS precision, including fractional seconds.

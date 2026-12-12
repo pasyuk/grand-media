@@ -475,7 +475,7 @@ if ( ! class_exists( 'Gmedia' ) ) {
 			global $gmCore, $wp_scripts;
 
 			wp_register_style( 'gmedia-global-frontend', $gmCore->gmedia_url . '/assets/gmedia.global.front.css', array(), '1.15.0' );
-			wp_register_script( 'gmedia-global-frontend', $gmCore->gmedia_url . '/assets/gmedia.global.front.js', array( 'jquery' ), '1.13.0', true );
+			wp_register_script( 'gmedia-global-frontend', $gmCore->gmedia_url . '/assets/gmedia.global.front.js', array( 'jquery' ), '1.13.1', true );
 			wp_localize_script(
 				'gmedia-global-frontend',
 				'GmediaGallery',

@@ -207,10 +207,9 @@ final class Gmedia_Module_Output_Core {
 	}
 }
 
-function render_gmedia_module( $module_base, $is_bot = false, $shortcode_raw = false, $overrides = array() ) {
+function render_gmedia_module( $module_base, $is_bot = false, $shortcode_raw = false, $overrides = array(), $id = 17 ) {
 	global $gmDB, $gmCore, $gmGallery, $wp;
 
-	$id            = 17;
 	$query         = array( 'per_page' => 10 );
 	$settings      = $overrides;
 	$terms         = array();
@@ -306,6 +305,11 @@ foreach ( array( 'cubik-lite', 'phantom', 'photomania' ) as $module_base ) {
 
 $description_label = 'About <b>this photo</b> & credits';
 $photomania = render_gmedia_module( 'photomania', false, false, array( 'description_title' => $description_label ) );
+$shortcode_id = '7e085f1fd3988adf49a1050458442179';
+$direct_gallery = render_gmedia_module( 'photomania', false, false, array(), $shortcode_id );
+if ( ! str_contains( $direct_gallery, "$( '#GmediaGallery_{$shortcode_id}' )" ) ) {
+	$failures[] = 'photomania: the initializer must select the full shortcode ID';
+}
 if ( ! preg_match( '/var settings = (?P<json>\{[^\n]+\});/', $photomania, $matches ) ) {
 	$failures[] = 'photomania: serialized settings were not found';
 } else {

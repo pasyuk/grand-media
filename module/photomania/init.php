@@ -375,7 +375,7 @@ if ( $shortcode_raw ) {
 				jQuery( function( $ ) {
 					var settings = <?php echo wp_json_encode( $settings, $gmedia_json_flags ); ?>;
 					var content = <?php echo wp_json_encode( $content, $gmedia_json_flags ); ?>;
-					var container = $( '#GmediaGallery_<?php echo absint( $id ); ?>' );
+					var container = $( '#GmediaGallery_<?php echo esc_attr( $id ); ?>' );
 					container.photomania( settings, content );
 					window.GmediaGallery_<?php echo esc_attr( $id ); ?> = container.data( 'photomania' );
 				} );
