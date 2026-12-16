@@ -232,12 +232,17 @@ class gmediaPermalinks {
 	 */
 	public function bridge( $wp ) {
 		// phpcs:ignore
-		if ( isset( $_GET['gmServiceLink'] ) ) {
-			// phpcs:ignore
-			$transient_key = preg_replace( '/[^A-Za-z0-9_]/', '', sanitize_text_field( wp_unslash( $_GET['gmServiceLink'] ) ) );
+		if ( isset( $_GET['gmServiceLink'] ) && is_string( $_GET['gmServiceLink'] ) ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Match the exact, short-lived service token before accessing its dedicated transient.
+			$token = wp_unslash( $_GET['gmServiceLink'] );
+			if ( ! preg_match( '/\Agmedia_[A-Za-z0-9]{32}\z/', $token ) ) {
+				return;
+			}
+
+			$transient_key = 'gmedia_service_' . $token;
 			$result        = get_transient( $transient_key );
-			if ( false !== $result ) {
-				delete_transient( $transient_key );
+			if ( false !== $result && delete_transient( $transient_key ) ) {
+				nocache_headers();
 				header( 'Content-Type: application/json; charset=' . get_option( 'blog_charset' ), true );
 				echo wp_json_encode( $result );
 				die();
@@ -279,12 +284,18 @@ class gmediaPermalinks {
 	public function gmedia_shortcode_query( $query, $id = '' ) {
 		global $gmCore, $gmDB, $gmGallery;
 
-		//$gmCore->replace_array_keys($query, array('album__in' => 'gmedia_album', 'tag__in' => 'gmedia_tag', 'category__in' => 'gmedia_category'));
-		$new_query = $gmCore->_get( "gm{$id}" );
-		if ( $new_query ) {
-			//$query = array_merge($query, $new_query);
-			$query = $new_query;
+		$request_key = "gm{$id}";
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public, read-only gallery filters.
+		if ( isset( $_GET[ $request_key ] ) && is_array( $_GET[ $request_key ] ) ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Validate keys and sanitize values before use. PHP has already decoded the query string.
+			$new_query = array_filter( wp_unslash( $_GET[ $request_key ] ), static function ( $key ) {
+				return is_string( $key ) && preg_match( '/\A[A-Za-z_][A-Za-z0-9_-]*\z/', $key );
+			}, ARRAY_FILTER_USE_KEY );
+			if ( $new_query ) {
+				$query = $gmCore->sanitize_text_field_deep( $new_query );
+			}
 		}
+
 		if ( empty( $query['orderby'] ) && empty( $query['order'] ) ) {
 			if ( isset( $query['gmedia__in'] ) ) {
 				$query_order = array(

@@ -228,7 +228,7 @@ function gmedia_ios_app_library_data( $data = array( 'site', 'authors', 'filter'
 
 	$cache_expiration = isset( $gmGallery->options['cache_expiration'] ) ? (int) $gmGallery->options['cache_expiration'] * HOUR_IN_SECONDS : 24 * HOUR_IN_SECONDS;
 	if ( $cache_expiration ) {
-		$cache_key   = 'gm_cache_' . md5( wp_json_encode( array( (int) $user_ID, $data, $args, $gmmodule, $gmapp_version ) ) );
+		$cache_key   = 'gm_cache_' . md5( wp_json_encode( array( 'album_visibility', (int) $user_ID, $data, $args, $gmmodule, $gmapp_version ) ) );
 		$cache_value = get_transient( $cache_key );
 		if ( ! empty( $cache_value ) && is_array( $cache_value ) ) {
 			return $cache_value;
@@ -365,13 +365,16 @@ function gmedia_ios_app_library_data( $data = array( 'site', 'authors', 'filter'
 				//$default_args['global'] = array( $user_ID, 0 );
 			}*/
 		} else {
-			$cap          = 0;
-			$default_args = array( 'status' => 'publish' );
+			$cap = 0;
 		}
 		if ( isset( $_args['per_page'] ) ) {
 			$_args['number'] = $_args['per_page'];
 		}
-		$_args = array_merge( $default_args, $_args );
+		$_args           = array_merge( $default_args, $_args );
+		$_args['fields'] = 'all';
+		if ( ! $user_ID ) {
+			$_args['status'] = 'publish';
+		}
 
 		$gmediaTerms = $gmDB->get_terms( 'gmedia_album', $_args );
 		$props       = array(
@@ -462,6 +465,10 @@ function gmedia_ios_app_term_data_extend( &$term, $share_link_base, $logic = 0, 
 	$default_meta = array();
 
 	if ( 'gmedia_album' === $term->taxonomy ) {
+		if ( ! $user_ID && 'publish' !== $term->status ) {
+			$term = null;
+			return;
+		}
 		$author_id = (int) $term->global;
 		if ( $author_id ) {
 			if ( ( $author_id !== $user_ID ) && ( 'draft' === $term->status ) && ! current_user_can( 'gmedia_edit_others_media' ) ) {
@@ -1042,7 +1049,7 @@ function gmedia_ios_app_processor( $action, $data, $filter = true, $cache = true
 		case 'library':
 			$cache_expiration = isset( $gmGallery->options['cache_expiration'] ) ? (int) $gmGallery->options['cache_expiration'] * HOUR_IN_SECONDS : 24 * HOUR_IN_SECONDS;
 			if ( $cache && $cache_expiration ) {
-				$cache_key   = 'gm_cache_' . md5( wp_json_encode( array( (int) $user_ID, $data, $filter, $gmmodule, $gmapp_version ) ) );
+				$cache_key   = 'gm_cache_' . md5( wp_json_encode( array( 'album_visibility', (int) $user_ID, $data, $filter, $gmmodule, $gmapp_version ) ) );
 				$cache_value = get_transient( $cache_key );
 				if ( ! empty( $cache_value ) && is_array( $cache_value ) ) {
 					$out = $cache_value;
@@ -1238,6 +1245,9 @@ function gmedia_ios_app_processor( $action, $data, $filter = true, $cache = true
 				if ( $terms ) {
 					$terms = array_values( (array) $terms );
 					foreach ( $terms as $term ) {
+						if ( ! $user_ID && 'publish' !== $term->status ) {
+							continue;
+						}
 						$albums[] = array(
 							'term_id' => $term->term_id,
 							'name'    => $term->name,

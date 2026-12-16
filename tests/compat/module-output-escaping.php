@@ -17,6 +17,10 @@ define( 'ABSPATH', $wp_root . '/' );
 define( 'WPINC', 'wp-includes' );
 define( 'GMEDIA_GALLERY_EMPTY', 'No Supported Files in Gallery' );
 
+function add_action() {}
+function add_filter() {}
+function add_shortcode() {}
+
 function apply_filters( $hook_name, $value ) {
 	return $value;
 }
@@ -216,7 +220,11 @@ function render_gmedia_module( $module_base, $is_bot = false, $shortcode_raw = f
 	$gmedia        = array();
 	$customCSS     = '';
 	$atts          = array();
-	$term          = null;
+	$term          = (object) array( 'name' => 'Gallery', 'description' => '<em>Studio notes</em>' );
+	$sc_id         = 'GmediaGallery_' . $id;
+	if ( 'amron' === $module_base ) {
+		$query['s'] = 'Studio & garden <evening>';
+	}
 	$module        = array(
 		'url'     => "https://example.test/modules/{$module_base}",
 		'options' => array(),
@@ -266,7 +274,7 @@ $GLOBALS['gmedia_output_item'] = (object) array(
 );
 $gmDB      = new Gmedia_Module_Output_DB();
 $gmCore    = new Gmedia_Module_Output_Core();
-$gmGallery = (object) array( 'options' => array( 'folder' => array( 'image' => 'image' ) ) );
+$gmGallery = (object) array( 'options' => array( 'folder' => array( 'image' => 'image' ), 'license_key' => '' ) );
 $wp        = (object) array( 'request' => 'gallery' );
 $_SERVER['QUERY_STRING'] = 'left=1&right=2';
 
@@ -300,6 +308,36 @@ foreach ( array( 'cubik-lite', 'phantom', 'photomania' ) as $module_base ) {
 	$info = render_gmedia_module_info( $module_base );
 	if ( str_contains( $info, '<script>alert("module-info")</script>' ) ) {
 		$failures[] = "{$module_base}: module information preformatted output was not escaped";
+	}
+}
+
+$amron = render_gmedia_module( 'amron' );
+if ( ! preg_match( "/'appQuery':([^\n]+),/", $amron, $matches ) ||
+	preg_match( '/[<>&]/', $matches[1] ) ||
+	'Studio & garden <evening>' !== ( json_decode( $matches[1], true )['s'] ?? null ) ) {
+	$failures[] = 'Amron inline gallery data must preserve JSON values with script-context escaping.';
+}
+if ( str_contains( $amron, '<em>Studio notes</em>' ) ) {
+	$failures[] = 'Amron must encode HTML in inline gallery descriptions.';
+}
+
+require_once $root . '/inc/shortcodes.php';
+if ( ! function_exists( 'gmedia_shortcode_add_no_lazy_class' ) ) {
+	$failures[] = 'Image class insertion must parse the HTML fragment.';
+} else {
+	$json_template = '<script type="application/json">{"thumbnail":"<img class=sample>"}</script>';
+	$css_template  = '<style>.fixture:before {content: "<img>";}</style>';
+	$fragment      = $json_template . $css_template . "<img src='one.jpg' class='existing'>"
+		. '<img src="two.jpg"><img src="three.jpg" class="noLazy">';
+	$rendered      = gmedia_shortcode_add_no_lazy_class( $fragment );
+	$tags          = new WP_HTML_Tag_Processor( $rendered );
+	$classes       = array();
+	while ( $tags->next_tag( 'IMG' ) ) {
+		$classes[] = $tags->get_attribute( 'class' );
+	}
+	if ( ! str_contains( $rendered, $json_template . $css_template ) ||
+		array( 'existing noLazy', 'noLazy', 'noLazy' ) !== $classes ) {
+		$failures[] = 'Image class insertion must preserve raw text and add the class to real images only.';
 	}
 }
 

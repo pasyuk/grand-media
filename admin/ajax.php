@@ -16,6 +16,9 @@ function gmedia_update_data() {
 
 	if ( ! empty( $gmedia['ID'] ) ) {
 		$item = $gmDB->get_gmedia( $gmedia['ID'] );
+		if ( ! $item ) {
+			die( '-2' );
+		}
 		if ( get_current_user_id() !== (int) $item->author ) {
 			if ( ! current_user_can( 'gmedia_edit_others_media' ) ) {
 				die( '-2' );
@@ -61,18 +64,16 @@ function gmedia_update_data() {
 				foreach ( $gmedia['meta'] as $key => $value ) {
 					if ( $gmCore->is_digit( $key ) ) {
 						$mid = (int) $key;
-						//$value = wp_unslash( $value );
 						$meta = $gmDB->get_metadata_by_mid( 'gmedia', $mid );
-						if ( ! $meta ) {
+						if ( ! $meta || (int) $meta->gmedia_id !== (int) $id || $gmCore->is_protected_meta( $meta->meta_key, 'gmedia' ) ) {
 							$meta_error[] = array(
 								'error'    => 'no_meta',
 								'message'  => __( 'No record in DataBase.', 'grand-media' ),
 								'meta_id'  => $mid,
-								'meta_key' => $meta->meta_key,
 							);
 							continue;
 						}
-						if ( '' === trim( $value ) ) {
+						if ( ! is_string( $value ) || '' === trim( $value ) ) {
 							$meta_error[] = array(
 								'error'      => 'empty_value',
 								'message'    => __( 'Please provide a custom field value.', 'grand-media' ),
@@ -95,7 +96,7 @@ function gmedia_update_data() {
 								);
 							}
 						}
-					} elseif ( '_' === $key[0] ) {
+					} elseif ( in_array( $key, array( '_cover', '_gps', '_image_alt', '_related' ), true ) ) {
 						if ( '_cover' === $key ) {
 							$value = ltrim( $value, '#' );
 						} elseif ( '_gps' === $key ) {
@@ -1673,8 +1674,13 @@ function gmedia_upload_handler() {
 
 	$post_data = array();
 	$params    = $gmCore->_req( 'params', '' );
-	if ( $params ) {
+	if ( is_string( $params ) && '' !== $params ) {
 		parse_str( $params, $post_data );
+		// This uploader only creates new items. Replacements use separate edit handlers.
+		$post_data = array_intersect_key( $post_data, array_flip( array( 'set_title', 'set_status', 'terms' ) ) );
+		if ( isset( $post_data['terms'] ) ) {
+			$post_data['terms'] = array_intersect_key( (array) $post_data['terms'], array_flip( array( 'gmedia_album', 'gmedia_category', 'gmedia_tag' ) ) );
+		}
 	}
 
 	$return = $gmCore->gmedia_upload_handler( $file_tmp, $fileinfo, $contentType, $post_data );
@@ -2054,7 +2060,7 @@ function gmedia_add_custom_field() {
 
 	header( 'Content-Type: application/json; charset=' . get_option( 'blog_charset' ) );
 
-	if ( ! current_user_can( 'gmedia_edit_media' ) || ( $user_ID !== $post->author && ! current_user_can( 'gmedia_edit_others_media' ) ) ) {
+	if ( ! $post || ! current_user_can( 'gmedia_edit_media' ) || ( (int) $user_ID !== (int) $post->author && ! current_user_can( 'gmedia_edit_others_media' ) ) ) {
 		echo wp_json_encode( array( 'error' => array( 'code' => 100, 'message' => esc_html__( 'You are not allowed to edit others media', 'grand-media' ) ), 'id' => $pid ) );
 		die();
 	}
@@ -2100,7 +2106,7 @@ function gmedia_delete_custom_field() {
 	$pid  = (int) $gmCore->_post( 'ID', 0 );
 	$post = $gmDB->get_gmedia( $pid );
 
-	if ( ! current_user_can( 'gmedia_edit_media' ) || ( $user_ID !== $post->author && ! current_user_can( 'gmedia_edit_others_media' ) ) ) {
+	if ( ! $post || ! current_user_can( 'gmedia_edit_media' ) || ( (int) $user_ID !== (int) $post->author && ! current_user_can( 'gmedia_edit_others_media' ) ) ) {
 		echo wp_json_encode( array( 'error' => array( 'code' => 100, 'message' => esc_html__( 'You are not allowed to edit others media', 'grand-media' ) ), 'id' => $pid ) );
 		die();
 	}

@@ -33,6 +33,7 @@ function __( $text, $domain = '' ) { return $text; }
 function esc_html__( $text, $domain = '' ) { return esc_html( $text ); }
 function esc_html_e( $text, $domain = '' ) { echo esc_html( $text ); }
 function wp_json_encode( $value ) { return json_encode( $value ); }
+function get_current_user_id() { return 5; }
 function current_user_can( $cap ) { return ! empty( $GLOBALS['app_test_caps'][ $cap ] ); }
 function get_option( $key, $default = false ) {
 	if ( 'gmediaOptions' === $key ) { return $GLOBALS['gmGallery']->options; }
@@ -94,6 +95,11 @@ foreach ( array( array( array( 'gmedia_upload' => true ), 17 ), array( array( 'g
 		$result = gmedia_ios_app_processor( 'do_library', array( 'action' => 'add_media', 'item' => array( 'ID' => $case[1] ) ) );
 		if ( empty( $result['error'] ) || false === strpos( $result['error']['message'], 'allowed to edit' ) ) { $failures[] = 'Existing media upload was not rejected before upload processing.'; }
 	} catch ( Throwable $error ) { $failures[] = 'Existing media authorization did not precede upload processing.'; }
+}
+$app_test_caps = array( 'gmedia_upload' => true );
+$result = $gmCore->gmedia_upload_handler( '', array( 'basename' => 'fixture.wav' ), 'multipart', array( 'ID' => 17 ) );
+if ( 403 !== ( $result['error']['code'] ?? null ) ) {
+	$failures[] = 'A replacement requires edit permission before file handling.';
 }
 foreach ( array( array( false, 17 ), array( true, 18 ) ) as $case ) {
 	$app_test_caps = array( 'gmedia_upload' => true, 'gmedia_edit_media' => true, 'gmedia_edit_others_media' => $case[0] );

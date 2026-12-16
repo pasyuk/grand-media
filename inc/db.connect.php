@@ -3236,7 +3236,7 @@ class GmediaDB {
 			$this->set_gmedia_terms( $object, $terms, $taxonomy );
 		}
 
-		$_post_ID             = $this->get_metadata( 'gmedia_term', $term_id, '_post_ID', true );
+		$_post_ID             = $this->get_linked_term_post_id( $term_id, $taxonomy );
 		$gmedia_term_meta_ids = $wpdb->get_col( $wpdb->prepare( "SELECT meta_id FROM {$wpdb->prefix}gmedia_term_meta WHERE gmedia_term_id = %d ", $term_id ) );
 		if ( ! empty( $gmedia_term_meta_ids ) ) {
 			do_action( 'delete_gmedia_term_meta', $gmedia_term_meta_ids );
@@ -3443,8 +3443,22 @@ class GmediaDB {
 		return is_array( $stored ) && 1 === count( $stored ) && (string) maybe_serialize( $stored[0] ) === (string) maybe_serialize( $value );
 	}
 
+	private function get_linked_term_post_id( $term_id, $taxonomy ) {
+		if ( ! in_array( $taxonomy, array( 'gmedia_album', 'gmedia_gallery' ), true ) ) {
+			return 0;
+		}
+
+		$post_id = (int) $this->get_metadata( 'gmedia_term', $term_id, '_post_ID', true );
+		$post    = $post_id > 0 ? get_post( $post_id ) : null;
+		if ( ! $post || $taxonomy !== $post->post_type || (int) get_post_meta( $post_id, '_gmedia_term_ID', true ) !== (int) $term_id ) {
+			return 0;
+		}
+
+		return $post_id;
+	}
+
 	private function save_album_post( $term_id, $post_data ) {
-		$post_id = $this->get_metadata( 'gmedia_term', $term_id, '_post_ID', true );
+		$post_id = $this->get_linked_term_post_id( $term_id, 'gmedia_album' );
 		if ( $post_id ) {
 			$post_data['ID'] = $post_id;
 			$result         = wp_update_post( $post_data, true );
@@ -4163,10 +4177,10 @@ class GmediaDB {
 						$this->update_metadata( $meta_type, $term_id, $key, $value );
 					}
 				} elseif ( $gmCore->is_digit( $key ) ) {
-					$mid = (int) $key;
-					//$value = wp_unslash( $value );
-					$meta = $this->get_metadata_by_mid( 'gmedia_term', $mid );
-					if ( ! $meta ) {
+					$mid      = (int) $key;
+					$meta_row = $this->get_metadata_by_mid( $meta_type, $mid );
+					if ( ! $meta_row || (int) $meta_row->gmedia_term_id !== (int) $term_id
+						|| '_post_ID' === $meta_row->meta_key || $gmCore->is_protected_meta( $meta_row->meta_key, $meta_type ) ) {
 						if ( 'gmedia_album' === $taxonomy ) {
 							return $this->album_save_error( $term_id );
 						}
@@ -4179,11 +4193,11 @@ class GmediaDB {
 						}
 						continue;
 					}
-					if ( $meta->meta_value !== $value ) {
+					if ( $meta_row->meta_value !== $value ) {
 						$saved = $this->update_metadata_by_mid( $meta_type, $mid, $value );
 						if ( 'gmedia_album' === $taxonomy && ! $saved ) {
 							$stored = $this->get_metadata_by_mid( $meta_type, $mid );
-							$value  = sanitize_meta( $meta->meta_key, $value, $meta_type );
+							$value  = sanitize_meta( $meta_row->meta_key, $value, $meta_type );
 							if ( ! $stored || (string) maybe_serialize( $stored->meta_value ) !== (string) maybe_serialize( $value ) ) {
 								return $this->album_save_error( $term_id );
 							}
@@ -4219,7 +4233,7 @@ class GmediaDB {
 					return $result;
 				}
 			} else {
-				$_post_ID = $this->get_metadata( 'gmedia_term', $term_id, '_post_ID', true );
+				$_post_ID = $this->get_linked_term_post_id( $term_id, $taxonomy );
 				if ( $_post_ID ) {
 					$post_data['ID'] = $_post_ID;
 

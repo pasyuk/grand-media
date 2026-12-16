@@ -52,6 +52,14 @@ function wp_update_post( $data, $wp_error = false ) {
 	$GLOBALS['post_data'] = $data;
 	return $data['ID'];
 }
+function get_post( $id ) {
+	if ( 91 === (int) $id ) { return null; }
+	$type = 92 === (int) $id ? 'post' : 'gmedia_album';
+	return (object) array( 'ID' => $id, 'post_type' => $type );
+}
+function get_post_meta( $id, $key, $single = false ) {
+	return 90 === (int) $id ? '77' : '78';
+}
 function wp_delete_post( $id, $force = false ) { $GLOBALS['post_deletes']++; return (object) array( 'ID' => $id ); }
 function add_metadata( $type, $id, $key, $value ) { return 'post_link' !== $GLOBALS['wpdb']->failure; }
 
@@ -250,6 +258,13 @@ foreach ( array( '', 'post_insert', 'post_link', 'meta_update:_post_ID' ) as $fa
 			album_assert( 1 === $post_deletes, 'Unlinked replacement must be cleaned up: ' . $failure );
 		}
 	}
+}
+// A stale forward link must never determine which WordPress post is updated.
+foreach ( array( '92', '93' ) as $stale_link ) {
+	album_fixture( true );
+	$wpdb->meta['_post_ID'] = $stale_link;
+	$processor = new Album_Test_Processor(); $processor->run();
+	album_assert( ! $processor->error && 1 === $post_inserts && ! isset( $post_data['ID'] ) && '90' === $wpdb->meta['_post_ID'], 'An unrelated post link must be repaired without editing the linked post' );
 }
 $completed = true;
 if ( $failures ) { fwrite( STDERR, implode( "\n", $failures ) . "\n" ); exit( 1 ); }

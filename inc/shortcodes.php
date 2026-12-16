@@ -209,7 +209,7 @@ function gmedia_shortcode( $atts, $shortcode_post_content = '' ) {
 		$cache_key   = md5( wp_json_encode( $gmGallery->shortcode[ $id ] ) );
 		$cache_value = get_transient( 'gm_cache_' . $cache_key );
 		if ( ! $is_bot ) {
-			$cache_value_m = get_transient( 'gm_cache_m_' . $cache_key . $mob_cache_key );
+			$cache_value_m = get_transient( 'gm_cache_m_html_' . $cache_key . $mob_cache_key );
 		} else {
 			$cache_value_m = false;
 		}
@@ -365,23 +365,7 @@ function gmedia_shortcode( $atts, $shortcode_post_content = '' ) {
 			$module_content = ob_get_contents();
 			ob_end_clean();
 
-			$matches = array();
-			preg_match_all( '/<img[\s\r\n]+.*?>/is', $module_content, $matches );
-			$search  = array();
-			$replace = array();
-			foreach ( $matches[0] as $img_html ) {
-				// add the noLazy class to the img element.
-				if ( preg_match( '/class=["\']/i', $img_html ) ) {
-					$replace_html = preg_replace( '/class=(["\'])(.*?)["\']/is', 'class=$1noLazy $2$1', $img_html );
-				} else {
-					$replace_html = preg_replace( '/<img/is', '<img class="noLazy"', $img_html );
-				}
-				$search[]  = $img_html;
-				$replace[] = $replace_html;
-			}
-			$search         = array_unique( $search );
-			$replace        = array_unique( $replace );
-			$module_content = str_replace( $search, $replace, $module_content );
+			$module_content = gmedia_shortcode_add_no_lazy_class( $module_content );
 		}
 
 		if ( $moduleCSS || $customCSS ) {
@@ -396,7 +380,7 @@ function gmedia_shortcode( $atts, $shortcode_post_content = '' ) {
 		$out .= '</div>';
 
 		if ( $cache_expiration && ! $is_bot ) {
-			set_transient( 'gm_cache_m_' . $cache_key . $mob_cache_key, $out, $cache_expiration );
+			set_transient( 'gm_cache_m_html_' . $cache_key . $mob_cache_key, $out, $cache_expiration );
 		}
 	}
 
@@ -436,6 +420,26 @@ function gmedia_shortcode( $atts, $shortcode_post_content = '' ) {
 
 	return $out;
 
+}
+
+/**
+ * Mark module images without changing scripts, styles, or HTML template text.
+ *
+ * @param string $html Rendered module fragment.
+ * @return string
+ */
+function gmedia_shortcode_add_no_lazy_class( $html ) {
+	if ( ! class_exists( 'WP_HTML_Tag_Processor' ) ) {
+		// The HTML API was introduced in WordPress 6.2.
+		return $html;
+	}
+
+	$tags = new WP_HTML_Tag_Processor( $html );
+	while ( $tags->next_tag( 'IMG' ) ) {
+		$tags->add_class( 'noLazy' );
+	}
+
+	return $tags->get_updated_html();
 }
 
 /**
