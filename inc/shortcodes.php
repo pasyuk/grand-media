@@ -429,12 +429,19 @@ function gmedia_shortcode( $atts, $shortcode_post_content = '' ) {
  * @return string
  */
 function gmedia_shortcode_add_no_lazy_class( $html ) {
-	if ( ! class_exists( 'WP_HTML_Tag_Processor' ) ) {
-		// The HTML API was introduced in WordPress 6.2.
-		return $html;
-	}
+	global $wp_version;
 
-	$tags = new WP_HTML_Tag_Processor( $html );
+	if ( class_exists( 'WP_HTML_Tag_Processor' ) && ( ! isset( $wp_version ) || version_compare( $wp_version, '6.3', '>=' ) ) ) {
+		$tags = new WP_HTML_Tag_Processor( $html );
+	} else {
+		// WordPress before 6.3: use the namespaced WordPress 6.3 HTML API.
+		$compat = dirname( __DIR__ ) . '/vendor/wordpress-html-api/';
+		require_once $compat . 'class-wp-html-attribute-token.php';
+		require_once $compat . 'class-wp-html-span.php';
+		require_once $compat . 'class-wp-html-text-replacement.php';
+		require_once $compat . 'class-wp-html-tag-processor.php';
+		$tags = new \Gmedia\Compat\HtmlApi\WP_HTML_Tag_Processor( $html );
+	}
 	while ( $tags->next_tag( 'IMG' ) ) {
 		$tags->add_class( 'noLazy' );
 	}
