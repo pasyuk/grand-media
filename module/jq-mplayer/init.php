@@ -30,6 +30,7 @@ $settings    = array_merge(
 );
 $allsettings = array_merge( $module['options'], $settings );
 
+$gmedia_jqmp_title_tags = array_fill_keys( array( 'span', 'b', 'u', 'strong', 'i', 'em' ), array() );
 $tab = sanitize_title( $gallery['name'] );
 foreach ( $terms as $term ) {
 
@@ -73,7 +74,7 @@ foreach ( $terms as $term ) {
 			'id'     => $item->ID,
 			$ext     => $file,
 			'cover'  => $cover,
-			'title'  => stripslashes( $item->title ),
+			'title'  => wp_kses( stripslashes( $item->title ), $gmedia_jqmp_title_tags ),
 			'text'   => str_replace( array( "\r\n", "\r", "\n" ), '', wpautop( $item->description ) ),
 			'button' => $button,
 			'rating' => $rating['value'],
@@ -99,7 +100,7 @@ if ( ! empty( $content ) ) {
 			document.addEventListener( 'DOMContentLoaded', function() {
 				jQuery( function() {
 					var settings = <?php echo wp_json_encode( $settings ); ?>;
-					var content = <?php echo wp_json_encode( $content ); ?>;
+					var content = <?php echo wp_json_encode( $content, JSON_HEX_TAG ); ?>;
 					jQuery( '#GmediaGallery_<?php echo esc_attr( $gallery['term_id'] ); ?>' ).data( 'uid', '<?php echo esc_attr( $gallery['term_id'] ); ?>' ).gmMusicPlayer( content, settings );
 				} );
 			} );

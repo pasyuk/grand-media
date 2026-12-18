@@ -1140,6 +1140,22 @@ class GmediaCore {
 	public function gmedia_upload_handler( $file_tmp, $fileinfo, $content_type, $post_data ) {
 		global $gmGallery, $gmDB;
 
+		$existing = null;
+		if ( ! empty( $post_data['ID'] ) ) {
+			$id       = filter_var( $post_data['ID'], FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
+			$existing = $id ? $gmDB->get_gmedia( $id ) : null;
+			if ( ! $existing || ! current_user_can( 'gmedia_edit_media' ) || ( get_current_user_id() !== (int) $existing->author && ! current_user_can( 'gmedia_edit_others_media' ) ) ) {
+				return array(
+					'error' => array( 'code' => 403, 'message' => esc_html__( 'You are not allowed to edit media', 'grand-media' ) ),
+					'id'    => $fileinfo['basename'],
+				);
+			}
+			$post_data['ID'] = $id;
+		}
+		if ( ! current_user_can( 'gmedia_terms' ) ) {
+			unset( $post_data['terms'] );
+		}
+
 		$cleanup_dir = true; // Remove old files.
 		$file_age    = 5 * 3600; // Temp file age in seconds.
 		$chunk       = (int) $this->_req( 'chunk', 0 );
@@ -1564,8 +1580,8 @@ class GmediaCore {
 
 				$media_data = $this->array_replace_recursive( $media_data, $post_data );
 
-				if ( ! current_user_can( 'gmedia_delete_others_media' ) ) {
-					$media_data['author'] = get_current_user_id();
+				if ( ! isset( $media_data['author'] ) || ! current_user_can( 'gmedia_delete_others_media' ) ) {
+					$media_data['author'] = $existing ? (int) $existing->author : get_current_user_id();
 				}
 
 				// Save the data.
@@ -3230,7 +3246,7 @@ class GmediaCore {
 				return false;
 			}
 
-			$hash = 'gmedia_' . wp_generate_password( '6', false );
+			$hash = 'gmedia_' . wp_generate_password( 32, false );
 
 			if ( in_array( $service, array( 'app_activate', 'app_updateinfo' ), true ) ) {
 				$status = 1;
@@ -3297,7 +3313,7 @@ class GmediaCore {
 				}
 			}
 
-			set_transient( $hash, $data, 45 );
+			set_transient( 'gmedia_service_' . $hash, $data, 45 );
 
 			$post_data['hash'] = $hash;
 			$gms_post          = wp_remote_post(

@@ -12,7 +12,7 @@ register_shutdown_function( static function () use ( &$completed ) {
 	}
 } );
 class Gmedia_Test_Denied extends RuntimeException {}
-class WP_Error {}
+class WP_Error { public function get_error_message() { return 'Fixture write stopped'; } }
 function is_wp_error( $value ) { return $value instanceof WP_Error; }
 function wp_die( $message = '' ) { throw new Gmedia_Test_Denied( $message ); }
 function esc_html__( $text, $domain = '' ) { return $text; }
@@ -32,11 +32,19 @@ $gmCore = new class() {
 	public $caps = array();
 	public function _get( $key, $default = null ) { return isset( $_GET[ $key ] ) ? $_GET[ $key ] : $default; }
 	public function _post( $key, $default = null ) { return isset( $_POST[ $key ] ) ? $_POST[ $key ] : $default; }
+	public function is_digit( $value ) { return ctype_digit( $value ); }
 };
 $gmDB = new class() {
 	public $preset;
 	public function get_term( $id ) { return 77 === $id ? $this->preset : null; }
 	public function delete_term( $id ) { $GLOBALS['events'][] = 'delete:' . $id; }
+	public function term_exists( $name, $taxonomy = '', $owner = null ) {
+		return 'Fixture gallery' === $name ? 77 : 0;
+	}
+	public function update_term( $id, $args ) {
+		$GLOBALS['events'][] = 'update:' . $id;
+		return new WP_Error();
+	}
 };
 $user_ID = 12;
 $own_preset = (object) array( 'term_id' => '77', 'taxonomy' => 'gmedia_module', 'name' => '[amron]', 'status' => 'amron', 'global' => '12' );
@@ -104,9 +112,31 @@ foreach ( $invalid_presets as $index => $preset ) {
 		$failures[] = 'Preset case ' . $index . ': only the current user default module preset may be restored.';
 	}
 }
+foreach ( array(
+	array( 'gmedia_gallery', '12', false, true ),
+	array( 'gmedia_gallery', '13', false, false ),
+	array( 'gmedia_gallery', '13', true, true ),
+	array( 'gmedia_album', '12', true, false ),
+) as list( $taxonomy, $owner, $edit_others, $allowed ) ) {
+	$gmDB->preset = (object) array( 'term_id' => '77', 'taxonomy' => $taxonomy, 'global' => $owner );
+	$gmCore->caps['gmedia_edit_others_media'] = $edit_others;
+	$_GET = array( 'edit_term' => '77' );
+	$_POST = array(
+		'gmedia_gallery_save' => '1',
+		'_wpnonce'            => 'valid-GmediaGallery',
+		'term'                => array( 'name' => 'Fixture gallery', 'module' => 'jq-mplayer', 'global' => '12' ),
+	);
+	$_REQUEST = $_POST;
+	$events = array();
+	$processor = new Gmedia_Test_Galleries();
+	$processor->run();
+	if ( $allowed !== in_array( 'update:77', $events, true ) ) {
+		$failures[] = 'Gallery save must require the saved record to be an editable gallery.';
+	}
+}
 $completed = true;
 if ( $failures ) {
 	fwrite( STDERR, implode( "\n", $failures ) . "\n" );
 	exit( 1 );
 }
-echo "Gallery preset request passed: token, capabilities and preset ownership/type checks precede deletion.\n";
+echo "Gallery preset request passed: token, capabilities and preset ownership/type checks and gallery save authorization.\n";

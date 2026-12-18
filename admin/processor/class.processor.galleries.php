@@ -88,15 +88,23 @@ class GmediaProcessor_Galleries extends GmediaProcessor {
 		if ( isset( $_POST['gmedia_gallery_save'] ) ) {
 			check_admin_referer( 'GmediaGallery' );
 
-			if ( isset( $_POST['preview_bgcolor'] ) ) {
-				$gmGallery->options['preview_bgcolor'] = $gmCore->sanitize_hex_color( $gmCore->_post( 'preview_bgcolor' ), 'ffffff' );
-				update_option( 'gmediaOptions', $gmGallery->options );
-			}
-
 			$edit_gallery = (int) $gmCore->_get( 'edit_term' );
+			$taxonomy     = $this->taxonomy;
 			do {
-				$term = $gmCore->_post( 'term' );
-				if ( ( (int) $term['global'] !== $user_ID ) && ! $gmCore->caps['gmedia_edit_others_media'] ) {
+				$term = $gmCore->_post( 'term', array() );
+				if ( $edit_gallery ) {
+					$saved_gallery = $gmDB->get_term( $edit_gallery, $taxonomy );
+					if ( ! $saved_gallery || is_wp_error( $saved_gallery ) || $taxonomy !== $saved_gallery->taxonomy ) {
+						$this->error[] = esc_html__( 'A term with the id provided does not exists', 'grand-media' );
+						break;
+					}
+					if ( (int) $saved_gallery->global !== (int) $user_ID && ! $gmCore->caps['gmedia_edit_others_media'] ) {
+						$this->error[] = esc_html__( 'You are not allowed to edit others media', 'grand-media' );
+						break;
+					}
+				}
+				$term['global'] = $term['global'] ?? ( $edit_gallery ? $saved_gallery->global : $user_ID );
+				if ( (int) $term['global'] !== (int) $user_ID && ! $gmCore->caps['gmedia_edit_others_media'] ) {
 					$this->error[] = esc_html__( 'You are not allowed to edit others media', 'grand-media' );
 					break;
 				}
@@ -112,11 +120,6 @@ class GmediaProcessor_Galleries extends GmediaProcessor {
 				if ( empty( $term['module'] ) ) {
 					$this->error[] = esc_html__( 'Something goes wrong... Choose module, please', 'grand-media' );
 					break;
-				}
-				$taxonomy = 'gmedia_gallery';
-				if ( $edit_gallery && ! $gmDB->term_exists( $edit_gallery ) ) {
-					$this->error[] = esc_html__( 'A term with the id provided does not exists', 'grand-media' );
-					$edit_gallery  = false;
 				}
 				$term_id = $gmDB->term_exists( $term['name'], $taxonomy, $term['global'] );
 				if ( $term_id ) {
@@ -139,6 +142,10 @@ class GmediaProcessor_Galleries extends GmediaProcessor {
 					break;
 				}
 
+				if ( isset( $_POST['preview_bgcolor'] ) ) {
+					$gmGallery->options['preview_bgcolor'] = $gmCore->sanitize_hex_color( $gmCore->_post( 'preview_bgcolor' ), 'ffffff' );
+					update_option( 'gmediaOptions', $gmGallery->options );
+				}
 				$module_settings = $gmCore->_post( 'module', array() );
 				$module_path     = $gmCore->get_module_path( $term['module'] );
 				$default_options = array();
@@ -207,16 +214,14 @@ class GmediaProcessor_Galleries extends GmediaProcessor {
 			check_admin_referer( 'GmediaGallery' );
 			$edit_gallery = (int) $gmCore->_get( 'edit_term' );
 			do {
-				if ( ! $gmDB->term_exists( $edit_gallery ) ) {
+				$term = $gmDB->get_term( $edit_gallery, $this->taxonomy );
+				if ( ! $term || is_wp_error( $term ) || $this->taxonomy !== $term->taxonomy ) {
 					$this->error[] = esc_html__( 'A term with the id provided does not exists', 'grand-media' );
 					break;
 				}
-				if ( ! $gmCore->caps['gmedia_edit_others_media'] ) {
-					$term = $gmDB->get_term( $edit_gallery );
-					if ( $term->global !== $user_ID ) {
-						$this->error[] = esc_html__( 'You are not allowed to edit others media', 'grand-media' );
-						break;
-					}
+				if ( (int) $term->global !== (int) $user_ID && ! $gmCore->caps['gmedia_edit_others_media'] ) {
+					$this->error[] = esc_html__( 'You are not allowed to edit others media', 'grand-media' );
+					break;
 				}
 				$gallery_settings = $gmDB->get_metadata( 'gmedia_term', $edit_gallery, '_settings', true );
 				reset( $gallery_settings );
