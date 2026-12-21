@@ -135,7 +135,10 @@ class GmediaDB {
 					}
 					break;
 				default:
-					$orderby = preg_replace( '/[^a-z_]/', ' ', $orderby );
+					$orderby = 'ID';
+					if ( ! $order ) {
+						$order = 'DESC';
+					}
 					break;
 			}
 			$ord .= " ORDER BY {$orderby}";
@@ -157,10 +160,12 @@ class GmediaDB {
 				//$and .= "AND NOT EXISTS ( SELECT * FROM $wpdb->postmeta WHERE ($wpdb->postmeta.post_id = $wpdb->posts.ID) AND meta_key = '_gmedia_hidden' )";
 				break;
 		}
-		$this->openPage = $gmCore->_get( 'pager', '1' );
+		$page           = $gmCore->_get( 'pager', '1' );
+		$this->openPage = is_scalar( $page ) ? max( 1, (int) $page ) : 1;
 		$limit          = intval( $limit );
 		if ( $limit > 0 ) {
 			$offset = ( $this->openPage - 1 ) * $limit;
+			$offset = is_int( $offset ) ? $offset : PHP_INT_MAX;
 			$lim    = " LIMIT {$offset}, {$limit}";
 		}
 		$this->sql_query = "SELECT SQL_CALC_FOUND_ROWS * FROM $wpdb->posts LEFT JOIN $wpdb->postmeta ON($wpdb->posts.ID = $wpdb->postmeta.post_id) WHERE post_type = 'attachment' {$and} {$search} GROUP BY ID {$ord} {$lim}";

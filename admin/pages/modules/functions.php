@@ -2,6 +2,8 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+require_once GMEDIA_ABSPATH . 'admin/module-install.php';
+
 /**
  * Modules functions
  */
@@ -29,7 +31,7 @@ function gmedia_module_action_buttons( $module ) {
 			if ( ( ! empty( $module['status'] ) && 'premium' === $module['status'] ) && ! $has_premium ) {
 				$buttons['premium'] = '<a class="btn btn-success" style="font-weight: bold;" href="' . esc_url( admin_url( 'admin.php?page=GrandMedia-pricing' ) ) . '">' . esc_html__( 'Get Premium', 'grand-media' ) . '</a>';
 			} else {
-				$buttons['install'] = '<a class="btn btn-primary ' . ( gm_user_can( 'module_manage' ) ? 'module_install' : 'disabled' ) . '" data-module="' . esc_attr( $module['name'] ) . '" data-loading-text="' . esc_attr__( 'Loading...', 'grand-media' ) . '" href="' . esc_url( $module['download'] ) . '">' . esc_html__( 'Install Module', 'grand-media' ) . '</a>';
+				$buttons['install'] = '<a class="btn btn-primary ' . ( gmedia_can_manage_module_files() ? 'module_install' : 'disabled' ) . '" data-module="' . esc_attr( $module['name'] ) . '" data-loading-text="' . esc_attr__( 'Loading...', 'grand-media' ) . '" href="' . esc_url( $module['download'] ) . '">' . esc_html__( 'Install Module', 'grand-media' ) . '</a>';
 			}
 		} elseif ( 'remote' !== $module['place'] ) {
 			$buttons['create'] = '<a class="btn btn-success" href="' . esc_url( $gmCore->get_admin_url( array( 'page' => 'GrandMedia_Galleries', 'gallery_module' => $module['name'] ), array(), true ) ) . '">' . esc_html__( 'Create Gallery', 'grand-media' ) . '</a>';
@@ -41,17 +43,17 @@ function gmedia_module_action_buttons( $module ) {
 	}
 	if ( ! empty( $module['update'] ) && 'remote' !== $module['place'] ) {
 		if ( empty( $module['buy'] ) ) {
-			if ( 'free' === $module['status'] || $has_premium ) {
+			if ( gmedia_can_manage_module_files() && ( 'free' === $module['status'] || $has_premium ) ) {
 				$buttons['update'] = '<a class="btn btn-warning module_install" data-module="' . esc_attr( $module['name'] ) . '" data-loading-text="' . esc_attr__( 'Loading...', 'grand-media' ) . '" href="' . esc_url( $module['download'] ) . '">' . esc_html( __( 'Update Module', 'grand-media' ) . " (v{$module['update']})" ) . '</a>';
 			}
 		} else {
-			if ( ! empty( $module['download'] ) && $has_premium ) {
+			if ( gmedia_can_manage_module_files() && ! empty( $module['download'] ) && $has_premium ) {
 				$buttons['update'] = '<a class="btn btn-warning module_install" data-module="' . esc_attr( $module['name'] ) . '" data-loading-text="' . esc_attr__( 'Loading...', 'grand-media' ) . '" href="' . esc_url( $module['download'] ) . '">' . esc_html( __( 'Update Module (license required)', 'grand-media' ) . " (v{$module['update']})" ) . '</a>';
 			}
 			$buttons['update2'] = '<a class="btn btn-warning" target="_blank" href="' . esc_url( $module['buy'] ) . '">' . esc_html( __( 'Download Update (no license required)', 'grand-media' ) . " (v{$module['update']})" ) . '</a>';
 		}
 	}
-	if ( ( 'remote' !== $module['place'] ) && ( 'amron' !== $module['name'] ) && gm_user_can( 'module_manage' ) ) {
+	if ( ( 'remote' !== $module['place'] ) && ( 'amron' !== $module['name'] ) && gmedia_can_manage_module_files( 'delete_plugins' ) ) {
 		$buttons['delete'] = '<a class="btn btn-danger" href="' . wp_nonce_url( $gmCore->get_admin_url( array( 'delete_module' => $module['name'] ), array(), $gmProcessor->url ), 'gmedia_module_delete', '_wpnonce_module_delete' ) . '">' . esc_html__( 'Delete Module', 'grand-media' ) . '</a>';
 	}
 	if ( ! empty( $module['download'] ) && ( 'free' === $module['status'] || $has_premium ) ) {
