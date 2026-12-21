@@ -1656,7 +1656,6 @@ var GmediaFunction = {
 			btn.text( btn.data( 'loading-text' ) );
 			var post_data = {
 				action: 'gmedia_module_install',
-				download: jQuery( this ).attr( 'href' ),
 				module: module,
 				_wpnonce: jQuery( '#_wpnonce' ).val(),
 			};

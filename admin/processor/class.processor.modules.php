@@ -141,82 +141,49 @@ class GmediaProcessor_Modules extends GmediaProcessor {
 			}
 		}
 
-		if ( isset( $_FILES['modulezip']['tmp_name'] ) ) {
-			if ( ! empty( $_FILES['modulezip']['tmp_name'] ) && isset( $_FILES['modulezip']['name'] ) ) {
-				check_admin_referer( 'gmedia_module', '_wpnonce_module' );
-				if ( ! current_user_can( 'manage_options' ) ) {
-					wp_die( esc_html__( 'You are not allowed to install module ZIP', 'grand-media' ) );
-				}
-				$to_folder = $gmCore->upload['path'] . '/' . $gmGallery->options['folder']['module'] . '/';
-				if ( ! wp_mkdir_p( $to_folder ) ) {
-					// translators: dirname.
-					$this->error[] = sprintf( esc_html__( 'Unable to create directory %s. Is its parent directory writable by the server?', 'grand-media' ), esc_html( $to_folder ) );
+		if ( isset( $_FILES['modulezip'] ) ) {
+			check_admin_referer( 'gmedia_module', '_wpnonce_module' );
+			if ( ! current_user_can( 'manage_options' ) || ! gmedia_can_manage_module_files() ) {
+				wp_die( esc_html__( 'You are not allowed to install module ZIP', 'grand-media' ) );
+			}
 
-					return;
-				}
-				if ( ! wp_is_writable( $to_folder ) ) {
-					$gmCore->file_chmod( $to_folder, 0755 );
-					if ( ! wp_is_writable( $to_folder ) ) {
-						//wp_delete_file( $_FILES['modulezip']['tmp_name'] );
-						// translators: dirname.
-						$this->error[] = sprintf( esc_html__( 'Directory %s is not writable by the server.', 'grand-media' ), esc_html( $to_folder ) );
-
-						return;
-					}
-				}
-				$modulezip_name     = sanitize_text_field( wp_unslash( $_FILES['modulezip']['name'] ) );
-				$modulezip_tmp_name = sanitize_text_field( wp_unslash( $_FILES['modulezip']['tmp_name'] ) );
-				$filename           = wp_unique_filename( $to_folder, $modulezip_name );
-
-				// Move the file to the modules dir.
-				// phpcs:ignore Generic.PHP.ForbiddenFunctions.Found -- This authenticated module installer uses its own directory; retain PHP's genuine HTTP-upload validation when moving the package.
-				if ( false === @move_uploaded_file( $modulezip_tmp_name, $to_folder . $filename ) ) {
-					// translators: path.
-					$this->error[] = sprintf( esc_html__( 'The uploaded file could not be moved to %s', 'grand-media' ), esc_html( $to_folder . $filename ) );
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- This is PHP's temporary path; is_uploaded_file() validates the exact path before use.
+			$archive = isset( $_FILES['modulezip']['tmp_name'] ) ? $_FILES['modulezip']['tmp_name'] : '';
+			if ( ! isset( $_FILES['modulezip']['name'], $_FILES['modulezip']['error'] ) || ! is_string( $archive ) || ! is_string( $_FILES['modulezip']['name'] ) ||
+				UPLOAD_ERR_OK !== $_FILES['modulezip']['error'] || ! is_uploaded_file( $archive ) ) {
+				$this->error[] = esc_html__( 'No valid file specified', 'grand-media' );
+			} else {
+				$filename = sanitize_file_name( wp_unslash( $_FILES['modulezip']['name'] ) );
+				$type     = wp_check_filetype_and_ext( $archive, $filename, array( 'zip' => 'application/zip' ) );
+				if ( 'zip' !== $type['ext'] || 'application/zip' !== $type['type'] ) {
+					$this->error[] = esc_html__( 'Please upload a valid ZIP module package.', 'grand-media' );
 				} else {
-					global $wp_filesystem;
-					// Is a filesystem accessor setup?
-					if ( ! $wp_filesystem || ! is_object( $wp_filesystem ) ) {
-						require_once ABSPATH . 'wp-admin/includes/file.php';
-						WP_Filesystem();
-					}
-					if ( ! is_object( $wp_filesystem ) ) {
-						$result = new WP_Error( 'fs_unavailable', esc_html__( 'Could not access filesystem.', 'grand-media' ) );
-					} elseif ( $wp_filesystem->errors->get_error_code() ) {
-						$result = new WP_Error( 'fs_error', esc_html__( 'Filesystem error', 'grand-media' ), $wp_filesystem->errors );
-					} else {
-						$maybe_folder_dir = basename( $modulezip_name, '.zip' );
-						$maybe_folder_dir = sanitize_file_name( $maybe_folder_dir );
-						if ( $maybe_folder_dir && is_dir( $to_folder . $maybe_folder_dir ) ) {
-							$gmCore->delete_folder( $to_folder . $maybe_folder_dir );
-						}
-						$result = unzip_file( $to_folder . $filename, $to_folder );
-					}
-					// Once extracted, delete the package.
-					wp_delete_file( $to_folder . $filename );
+					$result = gmedia_install_module_archive( $archive );
 					if ( is_wp_error( $result ) ) {
 						$this->error[] = $result->get_error_message();
 					} else {
 						// translators: filename.
 						$this->msg[] = sprintf( esc_html__( "The `%s` file unzipped to module's directory", 'grand-media' ), esc_html( $filename ) );
+						gmedia_delete_transients( 'gm_cache' );
 					}
 				}
-				gmedia_delete_transients( 'gm_cache' );
-			} else {
-				$this->error[] = esc_html__( 'No file specified', 'grand-media' );
 			}
 		}
 
 		if ( isset( $_GET['delete_module'] ) ) {
 			if ( $gmCore->_get( '_wpnonce_module_delete' ) ) {
-				$mfold = preg_replace( '/[^a-z0-9_-]+/i', '_', $gmCore->_get( 'delete_module', '' ) );
-				$mpath = "{$gmCore->upload['path']}/{$gmGallery->options['folder']['module']}/{$mfold}";
-				if ( $mfold && file_exists( $mpath ) ) {
-					check_admin_referer( 'gmedia_module_delete', '_wpnonce_module_delete' );
-					$gmCore->delete_folder( $mpath );
+				check_admin_referer( 'gmedia_module_delete', '_wpnonce_module_delete' );
+				if ( ! gmedia_can_manage_module_files( 'delete_plugins' ) ) {
+					wp_die( esc_html__( 'You are not allowed to delete modules', 'grand-media' ) );
+				}
+				$mfold  = $gmCore->_get( 'delete_module', '' );
+				$result = gmedia_delete_module_files( $mfold );
+				if ( is_wp_error( $result ) ) {
+					$this->error[] = $result->get_error_message();
+				} else {
 					$location = remove_query_arg( array( '_wpnonce_module_delete' ) );
-					// translators: path.
-					set_transient( 'gmedia_module_deleted', sprintf( esc_html__( 'The `%s` module folder was deleted', 'grand-media' ), esc_html( $mpath ) ), 60 );
+					// translators: module name.
+					set_transient( 'gmedia_module_deleted', sprintf( esc_html__( 'The `%s` module folder was deleted', 'grand-media' ), esc_html( $mfold ) ), 60 );
 					wp_safe_redirect( $location );
 				}
 			} elseif ( false !== ( $message = get_transient( 'gmedia_module_deleted' ) ) ) {

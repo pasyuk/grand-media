@@ -11,6 +11,7 @@ $files = array(
 	'admin/pages/galleries/functions.php',
 	'admin/pages/library/functions.php',
 	'admin/pages/modules/functions.php',
+	'admin/module-install.php',
 	'admin/pages/terms/functions.php',
 	'admin/processor/class.processor.addmedia.php',
 	'admin/processor/class.processor.galleries.php',

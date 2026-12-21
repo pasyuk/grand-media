@@ -5,7 +5,7 @@ Tags: best gallery plugin, gallery, image gallery, photo gallery, wordpress gall
 Requires at least: 5.4.0
 Tested up to: 7.2
 Requires PHP: 5.6
-Stable tag: 1.25.6
+Stable tag: 1.25.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -138,6 +138,9 @@ Use [Gmedia Support Forum](https://codeasily.com/community/forum/gmedia-gallery-
 
 = Modules Updated =
 * Go to Gmedia Modules page and update installed premium modules to latest versions
+
+= v1.25.7 =
+* Improve module management and media library validation.
 
 = v1.25.6 =
 * Improve gallery rendering and access checks.

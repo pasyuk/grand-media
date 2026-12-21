@@ -1128,72 +1128,40 @@ function gmedia_module_preset_delete() {
 
 add_action( 'wp_ajax_gmedia_module_install', 'gmedia_module_install' );
 function gmedia_module_install() {
-	global $gmCore, $gmGallery;
+	global $gmCore;
 
 	check_ajax_referer( 'GmediaGallery' );
-	if ( ! current_user_can( 'gmedia_module_manage' ) ) {
-		echo wp_kses_post( $gmCore->alert( 'danger', esc_html__( 'You are not allowed to install modules' , 'grand-media') ) );
+	require_once GMEDIA_ABSPATH . 'admin/module-install.php';
+	if ( ! gmedia_can_manage_module_files() ) {
+		echo wp_kses_post( $gmCore->alert( 'danger', esc_html__( 'You are not allowed to install modules', 'grand-media' ) ) );
 		die();
 	}
 
-	$download = $gmCore->_post( 'download' );
-	if ( $download ) {
-		$module = $gmCore->_post( 'module' );
-		$mzip   = download_url( $download );
-		if ( is_wp_error( $mzip ) ) {
-			echo wp_kses_post( $gmCore->alert( 'danger', $mzip->get_error_message() ) );
-			die();
-		}
+	$module   = $gmCore->_post( 'module' );
+	$download = gmedia_module_catalog_download( $module );
+	if ( is_wp_error( $download ) ) {
+		echo wp_kses_post( $gmCore->alert( 'danger', $download->get_error_message() ) );
+		die();
+	}
 
-		$mzip      = str_replace( '\\', '/', $mzip );
-		$to_folder = $gmCore->upload['path'] . '/' . $gmGallery->options['folder']['module'] . '/';
-		if ( ! wp_mkdir_p( $to_folder ) ) {
-			// translators: dirname.
-			echo wp_kses_post( $gmCore->alert( 'danger', sprintf( esc_html__( 'Unable to create directory %s. Is its parent directory writable by the server?', 'grand-media' ), $to_folder ) ) );
-			die();
-		}
-		if ( ! wp_is_writable( $to_folder ) ) {
-			$gmCore->file_chmod( $to_folder, 0755 );
-			if ( ! wp_is_writable( $to_folder ) ) {
-				// translators: dirname.
-				echo wp_kses_post( $gmCore->alert( 'danger', sprintf( esc_html__( 'Directory %s is not writable by the server.', 'grand-media' ), $to_folder ) ) );
-				die();
-			}
-		}
+	require_once ABSPATH . 'wp-admin/includes/file.php';
+	$mzip = download_url( $download );
+	if ( is_wp_error( $mzip ) ) {
+		echo wp_kses_post( $gmCore->alert( 'danger', $mzip->get_error_message() ) );
+		die();
+	}
 
-		global $wp_filesystem;
-		// Is a filesystem accessor setup?
-		if ( ! is_a( $wp_filesystem, 'WP_Filesystem_Base' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/file.php';
-			$creds = request_filesystem_credentials( site_url() );
-			wp_filesystem( $creds );
-		}
-		if ( ! is_object( $wp_filesystem ) ) {
-			$result = new WP_Error( 'fs_unavailable', __( 'Could not access filesystem.', 'grand-media' ) );
-		} elseif ( $wp_filesystem->errors->get_error_code() ) {
-			$result = new WP_Error( 'fs_error', __( 'Filesystem error', 'grand-media' ), $wp_filesystem->errors );
-		} else {
-			if ( $module && is_dir( $to_folder . $module ) ) {
-				//$gmCore->delete_folder( $to_folder . $module );
-				$wp_filesystem->delete( $to_folder . $module, true );
-			}
-			$result = unzip_file( $mzip, $to_folder );
-		}
-
-		// Once extracted, delete the package.
+	try {
+		$result = gmedia_install_module_archive( $mzip, $module );
+	} finally {
 		wp_delete_file( $mzip );
-
-		if ( is_wp_error( $result ) ) {
-			echo wp_kses_post( $gmCore->alert( 'danger', $result->get_error_message() ) );
-			die();
-		} else {
-			// translators: module name.
-			echo wp_kses_post( $gmCore->alert( 'success', sprintf( esc_html__( 'The `%s` module successfully installed', 'grand-media' ), $module ) ) );
-			// Try to clear cache after module update.
-			@$gmCore->clear_cache();
-		}
+	}
+	if ( is_wp_error( $result ) ) {
+		echo wp_kses_post( $gmCore->alert( 'danger', $result->get_error_message() ) );
 	} else {
-		echo wp_kses_post( $gmCore->alert( 'danger', esc_html__( 'No file specified', 'grand-media' ) ) );
+		// translators: module name.
+		echo wp_kses_post( $gmCore->alert( 'success', sprintf( esc_html__( 'The `%s` module successfully installed', 'grand-media' ), $module ) ) );
+		@$gmCore->clear_cache();
 	}
 
 	die();

@@ -1,3 +1,6 @@
+= v1.25.7 =
+* Improve module management and media library validation.
+
 = v1.25.6 =
 * Improve gallery rendering and access checks.
 
